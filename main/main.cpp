@@ -11,6 +11,7 @@
 #include "esp_eth.h"
 #include "esp_eth_driver.h"
 #include "esp_check.h"
+#include "esp_mac.h"
 
 #include "esp_eth_mac_w5500.h"
 #include "esp_eth_phy_w5500.h"
@@ -96,7 +97,7 @@ static void eth2wifi_flow_control_task(void *arg){
             timeout = 0;
             if(s_sta_is_connected && msg.length){
                 do {
-                    vTaskDelay(pdTICKS_TO_MS(timeout));
+                    vTaskDelay(pdMS_TO_TICKS(timeout));
                     timeout += 2;
                     res = esp_wifi_internal_tx(WIFI_IF_AP, msg.packet, msg.length);
                 } while(res && timeout < FLOW_CONTROL_WIFI_SEND_TIMEOUT_MS);
@@ -278,6 +279,15 @@ static esp_err_t initialize_ethernet(void){
     ESP_RETURN_ON_ERROR(esp_eth_driver_install(&eth_config, &s_eth_handle),
                         TAG,
                         "Ethernet driver installation failed"
+    );
+
+    //9.1 Set MAC Address (the W5500 driver does not provide one, it stays 00:00:00:00:00:00)
+    uint8_t w5500_mac[6] = {};
+
+    ESP_RETURN_ON_ERROR(esp_read_mac(w5500_mac, ESP_MAC_ETH), TAG, "Read Ethernet MAC failed");
+    ESP_RETURN_ON_ERROR(esp_eth_ioctl(s_eth_handle, ETH_CMD_S_MAC_ADDR, w5500_mac),
+                        TAG,
+                        "Set W5500 MAC address failed"
     );
 
     //10. Set Ethernet Input Path
